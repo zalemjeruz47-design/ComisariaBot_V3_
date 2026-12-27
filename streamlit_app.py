@@ -1,151 +1,79 @@
 import streamlit as st
 import pandas as pd
-import math
-from pathlib import Path
+.from datetime import datetime
+import os
 
-# Set the title and favicon that appear in the Browser's tab bar.
-st.set_page_config(
-    page_title='GDP dashboard',
-    page_icon=':earth_americas:', # This is an emoji shortcode. Could be a URL too.
-)
+st.set_page_config(page_title="ComisariaBot V3", page_icon="🚔", layout="wide")
 
-# -----------------------------------------------------------------------------
-# Declare some useful functions.
+st.title("🚔 ComisariaBot V3")
+st.write("Sistema de registro y asistencia para Comisaría")
 
-@st.cache_data
-def get_gdp_data():
-    """Grab GDP data from a CSV file.
+# Guardar datos
+if "denuncias" not in st.session_state:
+    st.session_state.denuncias = []
 
-    This uses caching to avoid having to read the file every time. If we were
-    reading from an HTTP endpoint instead of a file, it's a good idea to set
-    a maximum age to the cache with the TTL argument: @st.cache_data(ttl='1d')
-    """
+    tab1, tab2, tab3 = st.tabs(["📝 Nueva Denuncia", "📋 Registros", "🤖 Bot Asistente"])
 
-    # Instead of a CSV on disk, you could read from an HTTP endpoint here too.
-    DATA_FILENAME = Path(__file__).parent/'data/gdp_data.csv'
-    raw_gdp_df = pd.read_csv(DATA_FILENAME)
+    with tab1:
+        st.subheader("Registrar nueva denuncia")
+            with st.form("form_denuncia"):
+                    nombre = st.text_input("Nombre completo del denunciante")
+                            dni = st.text_input("DNI / Identidad")
+                                    tipo = st.selectbox("Tipo de caso", ["Robo", "Pérdida de documento", "Violencia doméstica", "Accidente", "Estafa", "Otro"])
+                                            lugar = st.text_input("Lugar del hecho")
+                                                    descripcion = st.text_area("Descripción de lo sucedido")
+                                                            enviar = st.form_submit_button("Guardar Denuncia")
 
-    MIN_YEAR = 1960
-    MAX_YEAR = 2022
+                                                                    if enviar:
+                                                                                if nombre == "" or descripcion == "":
+                                                                                                st.error("Falta nombre o descripción")
+                                                                                                            else:
+                                                                                                                            nueva = {
+                                                                                                                                                "Fecha": datetime.now().strftime("%d/%m/%Y %H:%M"),
+                                                                                                                                                                    "Nombre": nombre,
+                                                                                                                                                                                        "DNI": dni,
+                                                                                                                                                                                                            "Tipo": tipo,
+                                                                                                                                                                                                                                "Lugar": lugar,
+                                                                                                                                                                                                                                                    "Descripción": descripcion,
+                                                                                                                                                                                                                                                                        "Estado": "Pendiente"
+                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                                        st.session_state.denuncias.append(nueva)
+                                                                                                                                                                                                                                                                                                                        st.success("✅ Denuncia guardada correctamente")
+                                                                                                                                                                                                                                                                                                                                        st.balloons()
 
-    # The data above has columns like:
-    # - Country Name
-    # - Country Code
-    # - [Stuff I don't care about]
-    # - GDP for 1960
-    # - GDP for 1961
-    # - GDP for 1962
-    # - ...
-    # - GDP for 2022
-    #
-    # ...but I want this instead:
-    # - Country Name
-    # - Country Code
-    # - Year
-    # - GDP
-    #
-    # So let's pivot all those year-columns into two: Year and GDP
-    gdp_df = raw_gdp_df.melt(
-        ['Country Code'],
-        [str(x) for x in range(MIN_YEAR, MAX_YEAR + 1)],
-        'Year',
-        'GDP',
-    )
+                                                                                                                                                                                                                                                                                                                                        with tab2:
+                                                                                                                                                                                                                                                                                                                                            st.subheader("Denuncias registradas")
+                                                                                                                                                                                                                                                                                                                                                if len(st.session_state.denuncias) == 0:
+                                                                                                                                                                                                                                                                                                                                                        st.info("Aún no hay denuncias registradas.")
+                                                                                                                                                                                                                                                                                                                                                            else:
+                                                                                                                                                                                                                                                                                                                                                                    df = pd.DataFrame(st.session_state.denuncias)
+                                                                                                                                                                                                                                                                                                                                                                            st.dataframe(df, use_container_width=True)
+                                                                                                                                                                                                                                                                                                                                                                                    st.write(f"Total: {len(df)} denuncias")
+                                                                                                                                                                                                                                                                                                                                                                                            # Contador por tipo
+                                                                                                                                                                                                                                                                                                                                                                                                    st.bar_chart(df["Tipo"].value_counts())
 
-    # Convert years from string to integers
-    gdp_df['Year'] = pd.to_numeric(gdp_df['Year'])
+                                                                                                                                                                                                                                                                                                                                                                                                            if st.button("Borrar todos los registros"):
+                                                                                                                                                                                                                                                                                                                                                                                                                        st.session_state.denuncias = []
+                                                                                                                                                                                                                                                                                                                                                                                                                                    st.rerun()
 
-    return gdp_df
+                                                                                                                                                                                                                                                                                                                                                                                                                                    with tab3:
+                                                                                                                                                                                                                                                                                                                                                                                                                                        st.subheader("🤖 Pregúntale al ComisariaBot")
+                                                                                                                                                                                                                                                                                                                                                                                                                                            st.write("Ej: Escribe *robo*, *documento*, *violencia* o *accidente*")
 
-gdp_df = get_gdp_data()
-
-# -----------------------------------------------------------------------------
-# Draw the actual page
-
-# Set the title that appears at the top of the page.
-'''
-# :earth_americas: GDP dashboard
-
-Browse GDP data from the [World Bank Open Data](https://data.worldbank.org/) website. As you'll
-notice, the data only goes to 2022 right now, and datapoints for certain years are often missing.
-But it's otherwise a great (and did I mention _free_?) source of data.
-'''
-
-# Add some spacing
-''
-''
-
-min_value = gdp_df['Year'].min()
-max_value = gdp_df['Year'].max()
-
-from_year, to_year = st.slider(
-    'Which years are you interested in?',
-    min_value=min_value,
-    max_value=max_value,
-    value=[min_value, max_value])
-
-countries = gdp_df['Country Code'].unique()
-
-if not len(countries):
-    st.warning("Select at least one country")
-
-selected_countries = st.multiselect(
-    'Which countries would you like to view?',
-    countries,
-    ['DEU', 'FRA', 'GBR', 'BRA', 'MEX', 'JPN'])
-
-''
-''
-''
-
-# Filter the data
-filtered_gdp_df = gdp_df[
-    (gdp_df['Country Code'].isin(selected_countries))
-    & (gdp_df['Year'] <= to_year)
-    & (from_year <= gdp_df['Year'])
-]
-
-st.header('GDP over time', divider='gray')
-
-''
-
-st.line_chart(
-    filtered_gdp_df,
-    x='Year',
-    y='GDP',
-    color='Country Code',
-)
-
-''
-''
-
-
-first_year = gdp_df[gdp_df['Year'] == from_year]
-last_year = gdp_df[gdp_df['Year'] == to_year]
-
-st.header(f'GDP in {to_year}', divider='gray')
-
-''
-
-cols = st.columns(4)
-
-for i, country in enumerate(selected_countries):
-    col = cols[i % len(cols)]
-
-    with col:
-        first_gdp = first_year[first_year['Country Code'] == country]['GDP'].iat[0] / 1000000000
-        last_gdp = last_year[last_year['Country Code'] == country]['GDP'].iat[0] / 1000000000
-
-        if math.isnan(first_gdp):
-            growth = 'n/a'
-            delta_color = 'off'
-        else:
-            growth = f'{last_gdp / first_gdp:,.2f}x'
-            delta_color = 'normal'
-
-        st.metric(
-            label=f'{country} GDP',
-            value=f'{last_gdp:,.0f}B',
-            delta=growth,
-            delta_color=delta_color
+                                                                                                                                                                                                                                                                                                                                                                                                                                                pregunta = st.text_input("¿Qué pasó? Escribe aquí:")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                    if st.button("Preguntar al Bot"):
+                                                                                                                                                                                                                                                                                                                                                                                                                                                            p = pregunta.lower()
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                    if "robo" in p:
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                st.write("🚨 **Robo:** Toma datos, pide descripción del sospechoso, lugar y hora. Registra en la pestaña Nueva Denuncia como tipo Robo.")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        elif "documento" in p or "dni" in p or "perdi" in p:
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    st.write("🪪 **Pérdida de documento:** Pide nombre, DNI, qué documento perdió y dónde. Registra como Pérdida de documento.")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            elif "violencia" in p or "golpe" in p:
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        st.write("⚠️ **Violencia:** Prioriza la seguridad de la persona. Si hay riesgo, llama a emergencia. Registra como Violencia doméstica.")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                elif "accidente" in p:
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            st.write("🚑 **Accidente:** Pregunta si hay heridos, lugar exacto y si necesita ambulancia. Registra como Accidente.")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    elif "estafa" in p:
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                st.write("💳 **Estafa:** Pide capturas, número, cuenta y monto. No le pidas claves. Registra como Estafa.")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        else:
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    st.write("👮 **ComisariaBot:** Cuéntame más. ¿Fue robo, pérdida, accidente o estafa? Te ayudo a registrarlo.")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    
         )
